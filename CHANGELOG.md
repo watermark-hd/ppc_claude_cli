@@ -9,7 +9,7 @@ This file is not just a technical log — it's also where I want to say thanks t
 whoever actually ran this thing on real hardware and noticed something was off.
 If that's you, thank you.
 
-### 2026-12-22 (v1.6.1: cursor in the middle of a line, real machine name, no visible reasoning)
+### 2026-12-22 (v1.6.1: scrollback no longer grows while typing, window resize, cursor fixes, real machine name)
 
 **Fixed:** Moving the cursor back into what you'd typed and then starting a Kotoeri
 conversion could make the input start somewhere else. Reported on a PowerMac G4 with a
@@ -29,6 +29,34 @@ instead.
 **Fixed:** Gemini (flash-lite) sometimes wrote out its analysis, "thought process" and a
 draft reply as ordinary text before the real answer. Those parts weren't marked as thoughts,
 so they got printed. The system prompt now asks for the final reply only.
+
+**Fixed:** Typing or pressing an arrow key made the scrollback grow: the scrollbar kept
+shrinking, and a saved scrollback showed a fragment of the input followed by about 34 blank
+lines, over and over. Present since the first version. The editor redrew the input with
+"erase from cursor to end of screen" (`ESC[0J`), and Tiger's Terminal.app pushes the erased
+rows (here, from the prompt row to the bottom of the window) into the scrollback every time.
+A side-by-side test on the iBook confirmed it: erasing line by line (`ESC[K`) left the
+scrollback alone, `ESC[0J` grew it. The editor now erases only the rows the input uses, one
+line at a time.
+
+**Fixed:** Narrowing the window while `advisor` was running (89 → 59 columns) left the editor
+calculating with the old width, so every arrow key added another copy of the prompt line. The
+window size is now read with `ioctl(TIOCGWINSZ)` on every key (cheap, no process spawned), and
+the input is redrawn at the new width. Tiger's Terminal.app doesn't rewrap old lines on resize
+(checked on the iBook), so the input's first row stays where it was.
+
+**Fixed:** Keys pressed while waiting for a reply (arrow keys, say) were echoed as `^[[B` in the
+middle of the reply, then turned up later as input in the next prompt or a `[y/N]` question.
+Echo is now off while the agent is busy, keys typed in the meantime are thrown away just
+before a prompt appears, and the terminal settings are always put back on exit, including
+Ctrl-C.
+
+**Fixed:** A half-width character typed when a row was exactly full overwrote the previous
+character (the last cell of the row), so one character seemed to vanish. Introduced in v1.6.0.
+
+**Changed:** When you arrow back into the input, only the character at the cursor is shown in
+reverse video, like a block cursor, instead of everything after the cursor. Highlighting the
+whole tail looked like a selection about to be overwritten.
 
 Tested on PowerBook G4 and PowerMac G4 as well as the iBook G4.
 
@@ -676,7 +704,7 @@ and full-width characters so Japanese input edits correctly too.
 何かおかしいと気づいて教えてくれた方への感謝を書いておく場所でもあります。
 使ってくれて、気づいてくれて、ありがとうございます。
 
-### 2026-12-22(v1.6.1: 行の途中でのカーソル位置、実際の機種名、思考過程を表示しない)
+### 2026-12-22(v1.6.1: 入力中に過去ログが増えない、ウインドウ幅の変更、カーソルの修正、実際の機種名)
 
 **修正:** 入力した文章の途中へ矢印キーでカーソルを戻してから、ことえりで変換を始めると、
 違う位置から入力が始まることがありました。PowerMac G4の59桁のウインドウで報告されたもの
@@ -695,6 +723,32 @@ and full-width characters so Japanese input edits correctly too.
 「返答案」といった下書きを普通の文章として書いてしまうことがありました。思考の印が付いて
 いないため、そのまま表示されていました。システムプロンプトで最終的な回答だけを書くように
 指示しました。
+
+**修正:** 文字を入力したり矢印キーを押したりするたびに過去ログが増え、スクロールバーが
+どんどん縮んでいました。保存したスクロールバッファには、入力の断片と約34行の空行が繰り返し
+並んでいました。最初の版からあった問題です。入力欄の書き直しに「カーソルから画面末尾まで
+消去」(`ESC[0J`)を使っていましたが、TigerのTerminal.appはこれを受け取るたびに、消す範囲の
+行(プロンプトの行からウインドウの一番下まで)を過去ログへ押し出していました。iBookで
+比べたところ、1行ずつ消す(`ESC[K`)と過去ログは増えず、`ESC[0J`では増えました。入力が
+使っている行だけを1行ずつ消すようにしました。
+
+**修正:** `advisor` を起動した後でウインドウを狭くすると(89桁→59桁)、古い幅のまま計算を
+続け、←キーのたびにプロンプトの行が1行ずつ増えていました。キーを押すたびに
+`ioctl(TIOCGWINSZ)` でウインドウの大きさを読み(プロセスを起動しないので軽い)、変わって
+いたら新しい幅で書き直すようにしました。TigerのTerminal.appは幅を変えても表示済みの行を
+折り返し直さないことをiBookで確認したので、入力の先頭行の位置はそのまま使えます。
+
+**修正:** 回答を待っている間に矢印キーなどを押すと、回答の途中に `^[[B` のような文字が
+表示され、そのキーが後から次の入力や `[y/N]` に紛れ込んでいました。回答を待っている間は
+押したキーを表示せず、入力欄を出す直前にそれまでに押されたキーを捨てるようにしました。
+終了時やCtrl-Cで止めた時は、端末の設定を必ず元に戻します。
+
+**修正:** 行がちょうど埋まったところで半角文字を打つと、直前の文字(行の最後のマス)を
+上書きして1文字消えたように見えていました。v1.6.0で入った不具合です。
+
+**変更:** ←キーで戻ったとき、カーソルより後ろ全部ではなく、カーソル位置の1文字だけを
+反転表示するようにしました(ブロック型カーソルと同じ見え方)。後ろ全部が反転すると、
+選択されて上書きされるように見えるためです。
 
 iBook G4に加えて、PowerBook G4とPowerMac G4でも動作を確認しました。
 

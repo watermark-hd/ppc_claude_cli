@@ -1163,6 +1163,18 @@ sub read_secret_or_cancel {
         return (24, 80);
     }
 
+    # 端末の今の大きさ(行, 桁)を ioctl(TIOCGWINSZ) で直接読む。`stty size` の
+    # ように毎回プロセスを起動しないので、キー入力のたびに呼んでも軽い。
+    # 読めなければ空リストを返す(呼び出し側は大きさの変化を追わないだけ)。
+    sub _winsize_now {
+        my $ws = "\0" x 8;
+        my $TIOCGWINSZ = 0x40087468;   # Mac OS X(Darwin)での値
+        return () unless ioctl(STDIN, $TIOCGWINSZ, $ws);
+        my ($rows, $cols) = unpack('S2', $ws);
+        return () unless $rows && $cols;
+        return ($rows, $cols);
+    }
+
     # カーソルの「今の行番号」(1始まり)を端末に直接問い合わせる(CPR、
     # `\x1b[6n` → 端末が `\x1b[<行>;<列>R` を返す、VT100の頃からある標準機能)。
     # 応答が来ない・壊れた環境(端末が対応していない、標準入力が本物の端末
@@ -1372,6 +1384,12 @@ sub read_secret_or_cancel {
         my ($prompt, $use_history) = @_;
         $use_history = 1 unless defined $use_history;
 
+        # 回答を待っている間などに押されて溜まっていたキー(矢印キーなど)を
+        # 捨ててから入力を受け付ける。捨てないと、それがこの入力欄や
+        # [y/N] の確認に流れ込んで、意図しない編集や応答になってしまう
+        # (iBook G4で、回答待ちの間に押した↓が後から入力として現れた)。
+        eval { require POSIX; POSIX::tcflush(fileno(STDIN), POSIX::TCIFLUSH()); };
+
         my $orig_stty = `stty -g`;
         chomp $orig_stty;
         my ($term_rows, $term_cols) = _term_size();
@@ -1447,12 +1465,16 @@ sub read_secret_or_cancel {
         # 半角文字が来た時だけ右端の1マスに戻してから書く(下の追記処理)。
         # $pushed が真の間、カーソルは「ブロックの次の空行の先頭」にいる。
         my $pushed = 0;
+        # 押し出した時、元の行に残っていた空きマス数(1 か 0)。0 は行が
+        # ちょうど埋まっていた場合で、次の文字は半角でも次の行に書く。
+        my $pushed_room = 0;
         my $settle_cursor = sub {
             my ($text_full) = @_;
             my ($r, $c, $used) = _walk_position($text_full, $term_cols);
             return unless $used >= $term_cols - 1;
             print "\r\n";
             $pushed = 1;
+            $pushed_room = $term_cols - $used;
             $cursor_display_row = $r + 1;
             $rows_used = $r + 2;
             # 最下段で改行した場合は端末がスクロールしたので、基準行も上へ
@@ -1544,18 +1566,34 @@ sub read_secret_or_cancel {
             }
 
             # 前回の再描画で「カーソルが実際にいた行」(ブロック先頭から数えて
-            # 何行目か)ぶんだけ戻し、そこから画面末尾までを丸ごとクリアする。
+            # 何行目か)ぶんだけ戻し、そこから前回の表示の行をすべて消す(下記)。
             # 左右矢印で行の途中に戻っていることがあるため、ここは
             # $rows_used(ブロック全体の高さ)ではなく$cursor_display_rowを
             # 使う必要がある — ブロックの高さを使うと、カーソルが先頭寄りの
             # 行にいる時に戻りすぎて、プロンプトより上の会話履歴まで消して
             # しまう(実機のテストで確認したバグ)。最終行だけをクリアする
             # "\r\x1b[K"では前の行が消えずに残って積み重なる、という当初の
-            # バグもこのまとめてクリアする方式で防いでいる。
+            # バグも、ブロックの全行を消す方式で防いでいる。
             if ($cursor_display_row > 0) {
                 _debug_log(sprintf("[redraw] send: CUU %d\n", $cursor_display_row));
                 print "\x1b[" . $cursor_display_row . "A";
             }
+
+            # 前回の表示(ブロック先頭から$rows_used行)を、1行ずつ EL(行消去)で
+            # 消してからブロック先頭へ戻る。以前は ED0(カーソルから画面末尾
+            # まで消去)を使っていたが、Tiger の Terminal.app は ED0 を受け取る
+            # たびに、消す範囲の行(カーソルの行から画面の一番下まで)を過去ログ
+            # に押し出してしまう。←キーや文字入力のたびに数十行の空行と入力の
+            # 断片が過去ログに溜まり、スクロールバーがどんどん縮んでいた
+            # (iBook G4で保存したスクロールバッファで確認。消去命令だけを
+            # 繰り返す比較テストでも、ELでは過去ログが増えずED0では増えた)。
+            # CUD(1行下へ)は画面の最下段ではスクロールしないので、ここでも
+            # 過去ログは増えない。
+            my $clear = "\r\x1b[K";
+            for (2 .. $rows_used) {
+                $clear .= "\x1b[B\r\x1b[K";
+            }
+            $clear .= "\x1b[" . ($rows_used - 1) . "A" if $rows_used > 1;
             # カーソルが行の途中にある時は、カーソルより後ろの文字列を
             # 反転表示(SGR 7)にする。実機テスト(PowerBook G4)で、矢印キーで
             # カーソルを動かした後に自分が今どこにいるか見失い、意図しない
@@ -1564,14 +1602,23 @@ sub read_secret_or_cancel {
             # 「ここから先が今のカーソルの後ろです」を文字色の反転で明示する。
             # SGR(反転)は幅を持たない制御コードなので、_walk_position等の
             # 桁計算には一切影響しない。
+            #
+            # その後、iBook G4で「カーソルより後ろが全部反転すると、選択されて
+            # 上書きされるように見えて、どこから入力が始まるのか分かりにくい」
+            # という声があったため、反転するのはカーソル位置の1文字だけにした
+            # (普通の端末のブロック型カーソルと同じ見え方。打った文字はこの
+            # 文字の前に入る)。
             if ($cursor_width < $full_width) {
                 my $after = substr($text, length($before));
-                _debug_log(sprintf("[redraw] send: CR + ED0 + text=%s (reverse-video tail after cursor)\n",
-                    unpack('H*', encode('UTF-8', $full_text))));
-                print "\r\x1b[0J", $redraw_prompt, $before, "\x1b[7m", $after, "\x1b[0m";
+                my $at   = substr($after, 0, 1);
+                my $rest = substr($after, 1);
+                _debug_log(sprintf("[redraw] send: clear %d row(s) with EL + text=%s (reverse-video char at cursor)\n",
+                    $rows_used, unpack('H*', encode('UTF-8', $full_text))));
+                print $clear, $redraw_prompt, $before, "\x1b[7m", $at, "\x1b[0m", $rest;
             } else {
-                _debug_log(sprintf("[redraw] send: CR + ED0 + text=%s\n", unpack('H*', encode('UTF-8', $full_text))));
-                print "\r\x1b[0J", $full_text;
+                _debug_log(sprintf("[redraw] send: clear %d row(s) with EL + text=%s\n",
+                    $rows_used, unpack('H*', encode('UTF-8', $full_text))));
+                print $clear, $full_text;
             }
 
             $rows_used = $end_row + 1;
@@ -1641,6 +1688,9 @@ sub read_secret_or_cancel {
             return $ch;
         };
 
+        # 入力中にウインドウの大きさが変わったかを見るための、前回読んだ大きさ。
+        my ($ws_rows, $ws_cols) = _winsize_now();
+
         my $result;
         RAW_LOOP: while (1) {
             my $ch = $read_byte->();
@@ -1649,6 +1699,29 @@ sub read_secret_or_cancel {
                 $result = undef;  # EOF (Ctrl-D)
                 last RAW_LOOP;
             }
+
+            # 入力の途中でウインドウの幅が変わっていたら、新しい幅で書き直して
+            # から、このキーを処理する。以前は幅をプロンプト表示時に1回測る
+            # だけだったので、起動後に89桁→59桁に狭めると古い89桁のまま計算
+            # し続け、折り返した入力を1行だと思い込んで、←キーのたびに
+            # プロンプトの行が1行ずつ増えていく不具合になっていた(iBook G4)。
+            # Tiger の Terminal.app は幅を変えても表示済みの行を折り返し直さない
+            # (はみ出た分が隠れるだけ)ことを実機で確認したので、入力の先頭行の
+            # 位置はそのままで、$cursor_display_row ぶん戻って書き直せばよい。
+            # 高さが変わると画面上の絶対行がずれうるので、$start_row は測り直す。
+            if (defined $ws_cols) {
+                my ($nr, $nc) = _winsize_now();
+                if (defined $nc && ($nc != $ws_cols || $nr != $ws_rows)) {
+                    _debug_log(sprintf("[resize] %dx%d -> %dx%d\n", $ws_rows, $ws_cols, $nr, $nc));
+                    ($ws_rows, $ws_cols) = ($nr, $nc);
+                    ($term_rows, $term_cols) = ($nr, $nc);
+                    my $now_row = _query_cursor_row(\@pending);
+                    $start_row = defined $now_row ? $now_row - $cursor_display_row : undef;
+                    $start_row = undef if defined $start_row && $start_row < 1;
+                    $redraw->();
+                }
+            }
+
             my $b = ord($ch);
             _debug_log(sprintf("byte: %02x (%s)\n", $b, ($b >= 0x20 && $b < 0x7f) ? chr($b) : ''));
 
@@ -1818,8 +1891,11 @@ sub read_secret_or_cancel {
                     if ($pushed) {
                         # カーソルを次の行へ移してあった。全角ならそのまま
                         # (端末の折り返しと同じ位置)。半角は右端の1マスに入る
-                        # はずなので、元の行の右端へ戻してから書く。
-                        if (_char_width($dchar) == 1) {
+                        # はずなので、元の行の右端へ戻してから書く。ただし元の行が
+                        # ちょうど埋まっていた(空き0)なら戻らない。以前は空きが
+                        # 0でも戻っていたため、行末ちょうどで半角を打つと直前の
+                        # 文字を上書きして1文字消えたように見えていた。
+                        if (_char_width($dchar) == 1 && $pushed_room == 1) {
                             print "\x1b[A\x1b[" . $term_cols . "G";
                         }
                         $pushed = 0;
@@ -1901,6 +1977,27 @@ sub run_tool {
 # 会話ループ
 # ------------------------------------------------------------------
 my @messages;
+
+# 入力欄(read_line_interactive)の外、つまり回答を待っている間や表示して
+# いる間は、端末のエコーを切っておく。切らないと、その間に押した矢印キー
+# が "^[[B" のような文字として回答の途中に表示されてしまう(iBook G4で
+# 確認)。押されたキーそのものは入力欄を出す直前に捨てる(上の tcflush)。
+# 終了時・Ctrl-Cなどで止めた時は、必ず元の端末設定に戻す。戻さないと、
+# advisor を抜けた後のシェルで打った文字が見えなくなる。
+my $SAVED_STTY;
+if (-t STDIN) {
+    $SAVED_STTY = `stty -g 2>/dev/null`;
+    $SAVED_STTY =~ s/\s+\z//;
+    if ($SAVED_STTY ne '') {
+        system('stty', '-echo');
+        for my $sig (qw(INT TERM HUP)) {
+            $SIG{$sig} = sub { print "\n"; exit 130 };   # exit で下の END が走る
+        }
+    }
+}
+END {
+    system('stty', $SAVED_STTY) if defined $SAVED_STTY && $SAVED_STTY ne '';
+}
 
 print "=== iBook G4 Advisor ===\n";
 {
