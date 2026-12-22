@@ -109,13 +109,15 @@ unless (eval { configure_provider($_want_provider); 1 }) {
 }
 
 my $SYSTEM_PROMPT = <<'EOS';
-You are a lightweight coding assistant running in the terminal of a
-PowerPC iBook G4 (Mac OS X 10.4 Tiger). You have four tools available:
-read_file, write_file, list_dir, and run_shell. Use them to read/write
-files and run commands in the user's working directory. Keep replies
-concise, and always reply in the same language the user wrote in
-(if they write in Japanese, reply in Japanese; if English, reply in
-English; and so on for other languages).
+You are a lightweight coding assistant running in the terminal of an
+old Mac (the exact machine is given at the end of this prompt). You have
+four tools available: read_file, write_file, list_dir, and run_shell.
+Use them to read/write files and run commands in the user's working
+directory. Keep replies concise, and always reply in the same language
+the user wrote in (if they write in Japanese, reply in Japanese; if
+English, reply in English; and so on for other languages). Write only
+your final reply: do not write out your analysis of the request, your
+thought process, or draft replies.
 
 Environment quirks to keep in mind for run_shell, so you get it right on
 the first try instead of trial-and-error (each attempt needs the user's
@@ -129,6 +131,40 @@ explicit y/N confirmation, so retries are especially disruptive here):
   no f-strings, no `except X as e:` - use `except Exception, e:` and the
   legacy `urllib`/`urllib2` modules instead).
 EOS
+
+# 実際に動いているMacの機種とOS(システムプロンプト用)。起動時に1回だけ調べる。
+# 以前はシステムプロンプトに「iBook G4」と決め打ちで書いていたため、
+# PowerBook G4などで動かしても「iBook G4をお使いですね」と言われていた。
+# 機種名は system_profiler の "Machine Name"(Tiger)/"Model Name"(Leopard以降)
+# から取り、取れなければ hw.model(例: PowerBook6,5)で代用する。
+sub _detect_machine {
+    my $hw = `system_profiler SPHardwareDataType 2>/dev/null`;
+    my ($name) = $hw =~ /^\s*(?:Machine Name|Model Name):\s*(.+?)\s*$/m;
+    my $model = `sysctl -n hw.model 2>/dev/null`;
+    $model =~ s/\s+\z//;
+    my $arch = `uname -p 2>/dev/null`;
+    $arch =~ s/\s+\z//;
+    my $ver = `sw_vers -productVersion 2>/dev/null`;
+    $ver =~ s/\s+\z//;
+
+    my $desc = $arch eq 'powerpc' ? 'a PowerPC Mac' : 'a Mac';
+    if (defined $name && $name ne '') {
+        $desc .= ", $name";
+        $desc .= " ($model)" if $model ne '';
+    }
+    elsif ($model ne '') {
+        $desc .= " (model identifier $model)";
+    }
+    if ($ver ne '') {
+        my %codename = ('10.2' => 'Jaguar', '10.3' => 'Panther', '10.4' => 'Tiger',
+                        '10.5' => 'Leopard', '10.6' => 'Snow Leopard');
+        my ($major) = $ver =~ /^(\d+\.\d+)/;
+        $desc .= ", running Mac OS X $ver";
+        $desc .= " $codename{$major}" if defined $major && $codename{$major};
+    }
+    return $desc;
+}
+my $MACHINE_DESC = _detect_machine();
 
 # 今どのAIと話しているかをシステムプロンプトに書き足す。書かないと
 # Gemini などが自分を Claude だと名乗ることがある(会話中に /claude /gemini
@@ -147,6 +183,7 @@ sub system_prompt_for_current_provider {
              . "\"$MODEL\". If you are not sure which model you are, say so rather than guessing.";
     }
     return $SYSTEM_PROMPT
+         . "\nMachine: you are running on $MACHINE_DESC.\n"
          . "\nIdentity: $who If the user asks which AI or model you are, answer "
          . "accordingly and never claim to be a different model. Earlier turns in this "
          . "conversation may have come from a different AI, because the user can switch "
@@ -1541,7 +1578,21 @@ sub read_secret_or_cancel {
             _debug_log(sprintf("[redraw] rows_used_after=%d\n", $rows_used));
 
             if ($cursor_width < $full_width) {
-                my ($cur_row, $cur_col) = _walk_position($redraw_prompt . $before, $term_cols);
+                my ($cur_row, $cur_col, $cur_used) = _walk_position($redraw_prompt . $before, $term_cols);
+                # カーソルの直後の文字がこの行に収まらず次の行へ送られている
+                # 場合(全角文字の手前で行末に1マスだけ空きが残っている時や、
+                # 行がちょうど埋まっている時)、カーソルは次の行の先頭、つまり
+                # その文字の上に置く。以前は行末の空いた1マス(または行の最後の
+                # 文字の上)に置いていたため、実機(PowerMac G4、59桁の
+                # Terminal.app)でそこからことえりの変換を始めると、全角の
+                # 変換中文字が1マスに収まらず、違う位置に入力が始まって見える
+                # 不具合になっていた(入力の末尾での同じ問題は$settle_cursorで
+                # 対策済みだったが、矢印で途中に戻った場合が抜けていた)。
+                my $next_ch = substr($text, length($before), 1);
+                if ($cur_used + _char_width($next_ch) > $term_cols) {
+                    $cur_row++;
+                    $cur_col = 0;
+                }
                 _debug_log(sprintf("[redraw] cursor not at end: cur_row=%d cur_col=%d\n", $cur_row, $cur_col));
                 if ($end_row > $cur_row) {
                     _debug_log(sprintf("[redraw] send: CUU %d\n", $end_row - $cur_row));

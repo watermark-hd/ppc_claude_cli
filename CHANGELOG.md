@@ -9,6 +9,29 @@ This file is not just a technical log — it's also where I want to say thanks t
 whoever actually ran this thing on real hardware and noticed something was off.
 If that's you, thank you.
 
+### 2026-12-22 (v1.6.1: cursor in the middle of a line, real machine name, no visible reasoning)
+
+**Fixed:** Moving the cursor back into what you'd typed and then starting a Kotoeri
+conversion could make the input start somewhere else. Reported on a PowerMac G4 with a
+59-column window: the prompt plus "今日の天気と気温を" filled 58 of 59 columns, so the next
+full-width character wrapped and left one empty cell at the end of the row. Moving back to
+just before that character put the cursor in that empty cell, and a full-width conversion
+doesn't fit in one cell. The same problem had already been fixed at the end of the input, but
+not after arrowing back. Now, when the character after the cursor has wrapped to the next row
+(or the row is exactly full), the cursor goes to the start of the next row, right on top of
+that character.
+
+**Fixed:** The system prompt said the agent was running on an iBook G4, so on a PowerBook G4
+it said "you're using an iBook G4". It now checks the machine at startup (`system_profiler`
+for the name, `hw.model` if that's missing, plus the OS version) and tells the model that
+instead.
+
+**Fixed:** Gemini (flash-lite) sometimes wrote out its analysis, "thought process" and a
+draft reply as ordinary text before the real answer. Those parts weren't marked as thoughts,
+so they got printed. The system prompt now asks for the final reply only.
+
+Tested on PowerBook G4 and PowerMac G4 as well as the iBook G4.
+
 ### 2026-12-22 (Advisor.app: a settings window with a Start button)
 
 **Added:** `gui/`, Advisor.app, a small Cocoa app for Tiger. One window holds the AI choice
@@ -652,6 +675,28 @@ and full-width characters so Japanese input edits correctly too.
 このファイルは技術的な変更履歴であると同時に、実際に手元のマシンで動かして
 何かおかしいと気づいて教えてくれた方への感謝を書いておく場所でもあります。
 使ってくれて、気づいてくれて、ありがとうございます。
+
+### 2026-12-22(v1.6.1: 行の途中でのカーソル位置、実際の機種名、思考過程を表示しない)
+
+**修正:** 入力した文章の途中へ矢印キーでカーソルを戻してから、ことえりで変換を始めると、
+違う位置から入力が始まることがありました。PowerMac G4の59桁のウインドウで報告されたもの
+です。プロンプトと「今日の天気と気温を」で59桁中58桁が埋まると、次の全角文字は次の行へ
+送られ、行末に1マスの空きが残ります。その文字の手前まで戻ると、カーソルがこの空いた1マス
+に置かれ、全角の変換中文字が収まりませんでした。入力の末尾では同じ問題を対策済みでしたが、
+矢印で戻った場合が抜けていました。カーソルの直後の文字が次の行へ送られている場合(行が
+ちょうど埋まっている場合も)は、カーソルを次の行の先頭、つまりその文字の上に置くように
+しました。
+
+**修正:** システムプロンプトに「iBook G4で動いている」と書いてあったため、PowerBook G4で
+使っても「iBook G4をお使いですね」と言われていました。起動時に機種名(`system_profiler`、
+取れなければ `hw.model`)とOSのバージョンを調べて伝えるようにしました。
+
+**修正:** Gemini(flash-lite)が、回答の前に「ユーザーの入力を分析」「思考プロセス」
+「返答案」といった下書きを普通の文章として書いてしまうことがありました。思考の印が付いて
+いないため、そのまま表示されていました。システムプロンプトで最終的な回答だけを書くように
+指示しました。
+
+iBook G4に加えて、PowerBook G4とPowerMac G4でも動作を確認しました。
 
 ### 2026-12-22(Advisor.app: 設定画面とStartボタン)
 
