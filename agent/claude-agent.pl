@@ -130,6 +130,36 @@ explicit y/N confirmation, so retries are especially disruptive here):
   legacy `urllib`/`urllib2` modules instead).
 EOS
 
+# 今どのAIと話しているかをシステムプロンプトに書き足す。書かないと
+# Gemini などが自分を Claude だと名乗ることがある(会話中に /claude /gemini
+# で切り替えられるので、送信のたびに今の $PROVIDER / $MODEL から作る)。
+sub system_prompt_for_current_provider {
+    my $who;
+    if ($PROVIDER eq 'gemini') {
+        $who = "You are Google's Gemini model ($MODEL), accessed through the Gemini API.";
+    }
+    elsif ($PROVIDER eq 'anthropic') {
+        $who = "You are Anthropic's Claude model ($MODEL), accessed through the Anthropic API.";
+    }
+    else {
+        $who = "You are a language model served by an OpenAI-compatible server "
+             . "(usually a local LLM on the user's network); the configured model name is "
+             . "\"$MODEL\". If you are not sure which model you are, say so rather than guessing.";
+    }
+    return $SYSTEM_PROMPT
+         . "\nIdentity: $who If the user asks which AI or model you are, answer "
+         . "accordingly and never claim to be a different model. Earlier turns in this "
+         . "conversation may have come from a different AI, because the user can switch "
+         . "AIs mid-conversation.\n";
+}
+
+# 返答の前に付ける名前(例: "gemini> ")。どのAIが答えたか一目で分かるように。
+sub reply_label {
+    return $PROVIDER eq 'anthropic' ? 'claude'
+         : $PROVIDER eq 'gemini'    ? 'gemini'
+         :                            'local';
+}
+
 # ------------------------------------------------------------------
 # 最小限のJSONエンコーダ/デコーダ (依存ゼロ、Claude APIのメッセージ
 # 構造に必要な範囲をカバーする再帰下降パーサー)
@@ -1908,7 +1938,7 @@ while (1) {
     push @messages, { role => 'user', content => $input };
 
     while (1) {
-        my $body = build_request(\@messages, \@TOOLS, $SYSTEM_PROMPT);
+        my $body = build_request(\@messages, \@TOOLS, system_prompt_for_current_provider());
         my $resp = call_api($API_URL, build_headers(), MiniJSON::encode($body));
 
         my @content_blocks = eval { parse_response($resp) };
@@ -1921,7 +1951,7 @@ while (1) {
         my @tool_results;
         for my $block (@content_blocks) {
             if ($block->{type} eq 'text') {
-                print "\nclaude> ";
+                print "\n" . reply_label() . "> ";
                 slow_print("$block->{text}\n");
             }
             elsif ($block->{type} eq 'tool_use') {

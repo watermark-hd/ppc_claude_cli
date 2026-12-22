@@ -9,6 +9,15 @@ This file is not just a technical log — it's also where I want to say thanks t
 whoever actually ran this thing on real hardware and noticed something was off.
 If that's you, thank you.
 
+### 2026-12-22 (the model says which model it is)
+
+**Fixed:** Asked "which AI is this?", Gemini answered that it was Claude. The system prompt
+never said which model was on the other end, and every reply was labelled `claude>` whichever
+provider answered. The system prompt now gets one line naming the current provider and model,
+rebuilt on every request so it stays right after a `/claude` / `/gemini` / `/openai` switch,
+and replies are labelled `claude>`, `gemini>` or `local>`. Checked on the iBook: Gemini now
+says it's Gemini (gemini-3.5-flash-lite).
+
 ### 2026-12-22 (line editor: ambiguous-width characters, end-of-line IME glitches)
 
 **Fixed:** Characters Unicode calls "ambiguous width" (× ÷ ± → ○ ※ α π √ ∞, box drawing
@@ -626,6 +635,15 @@ and full-width characters so Japanese input edits correctly too.
 このファイルは技術的な変更履歴であると同時に、実際に手元のマシンで動かして
 何かおかしいと気づいて教えてくれた方への感謝を書いておく場所でもあります。
 使ってくれて、気づいてくれて、ありがとうございます。
+
+### 2026-12-22(AIが自分のモデル名を正しく名乗るように)
+
+**修正:** 「このAIは何?」と聞くと、Geminiが「Claudeです」と答えていました。システム
+プロンプトにどのモデルかが書かれておらず、返答の前の表示もどのAIでも `claude>` だった
+ためです。今のプロバイダとモデル名を書いた1行をシステムプロンプトに足すようにしました
+(送信のたびに作り直すので、`/claude` `/gemini` `/openai` で切り替えた後も正しく
+なります)。返答の前の表示も `claude>` / `gemini>` / `local>` になります。iBookで、
+Geminiが「Geminiモデル(gemini-3.5-flash-lite)です」と答えることを確認しました。
 
 ### 2026-12-22(入力欄: 曖昧幅の文字、行末でのことえりの表示崩れ)
 
