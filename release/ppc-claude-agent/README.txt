@@ -37,15 +37,15 @@ That's it. No compiling, no MacPorts, no Xcode required.
 
 REQUIREMENTS / 動作要件
 ------------------------
-- A PowerPC Mac running Mac OS X 10.4 (Tiger) -- tested on an iBook G4
-  (PowerBook6,5). Other PowerPC Macs on Tiger should work too, since the
-  bundled curl was built without CPU-specific optimizations, but this
-  hasn't been tested on every model. If "Install.command" reports that
+- A PowerPC Mac running Mac OS X 10.4 (Tiger) -- tested on an iBook G4,
+  a PowerBook G4 and a PowerMac G4. It should work on a G5 too, since the
+  bundled curl was built without CPU-specific optimizations, but that
+  hasn't been checked yet. If "Install.command" reports that
   curl doesn't run on your machine, see the full project (README.md,
   build/ folder) to build it from source instead.
-  PowerPC Mac + Mac OS X 10.4 (Tiger)。iBook G4 (PowerBook6,5) で動作確認
-  済みです。他のPPC Tiger機でも動く可能性は高いですが、全機種での検証は
-  していません。もし curl が動かないと出た場合は、README.md の build/
+  PowerPC Mac + Mac OS X 10.4 (Tiger)。iBook G4、PowerBook G4、
+  PowerMac G4 で動作確認済みです。G5でも動くはずですが、まだ確認して
+  いません。もし curl が動かないと出た場合は、README.md の build/
   以下の手順でソースからビルドしてください。
 
 - Either an Anthropic API key (usage is billed separately, pay-as-you-go, at
