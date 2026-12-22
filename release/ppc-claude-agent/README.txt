@@ -23,6 +23,15 @@ HOW TO INSTALL / インストール方法
 
        advisor
 
+   Or, instead of typing: double-click "Advisor.app" (in this folder; you can
+   drag it to your Applications folder). It shows the settings in a window
+   -- which AI to use, your API keys -- and its Start button opens Terminal
+   with advisor already running. Run "Install.command" once first.
+   入力する代わりに「Advisor.app」(このフォルダ内。アプリケーションフォルダ
+   に移してもかまいません)をダブルクリックしても使えます。使うAIやAPIキー
+   をウインドウで設定でき、Startボタンでターミナルが開いてadvisorが始まり
+   ます。先に一度「Install.command」を実行しておいてください。
+
 That's it. No compiling, no MacPorts, no Xcode required.
 コンパイルもMacPortsもXcodeも不要です。
 
@@ -54,6 +63,7 @@ WHAT'S INSIDE / 同梱内容
 - cacert.pem       : current CA certificate bundle
 - claude-agent.pl  : the agent itself (single Perl file, no dependencies)
 - Install.command  : the installer you double-click
+- Advisor.app      : settings window + Start button (optional, after installing)
 
 More detail, and how to build everything from source, is in the full
 project's README.md.

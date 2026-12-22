@@ -23,7 +23,8 @@ a normal shell.
 No Xcode.app needed: the window is built in code, and `gui/build.sh` compiles it with the
 Developer Tools gcc and the 10.4u SDK. The icon lives in `gui/icon/`. `make_icns.py` writes
 the old it32/il32/is32 + mask format, because the .icns modern macOS makes is PNG-only and
-Tiger can't show it. Not in the release zip yet.
+Tiger can't show it. A prebuilt Advisor.app is in the release zip (v1.6.0), so
+nobody needs gcc to use it; `README.txt` in the zip mentions it.
 
 ### 2026-12-22 (the model says which model it is)
 
@@ -666,7 +667,8 @@ PATHから外れても動きます。今回iBookで `advisor` が起動しなく
 Xcode.appは不要です。画面はコードで組み立てていて、`gui/build.sh` がDeveloper Toolsの
 gccと10.4u SDKでビルドします。アイコンは `gui/icon/` にあります。今のmacOSが作る
 .icnsはPNG形式だけでTigerでは表示できないため、`make_icns.py` で昔の形式
-(it32/il32/is32 + マスク)を書き出しています。配布用zipにはまだ入っていません。
+(it32/il32/is32 + マスク)を書き出しています。配布用zip(v1.6.0)にはビルド済みのAdvisor.appを入れたので、
+gccがなくても使えます。zip内の `README.txt` にも使い方を書きました。
 
 ### 2026-12-22(AIが自分のモデル名を正しく名乗るように)
 
