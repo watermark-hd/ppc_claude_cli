@@ -9,6 +9,22 @@ This file is not just a technical log — it's also where I want to say thanks t
 whoever actually ran this thing on real hardware and noticed something was off.
 If that's you, thank you.
 
+### 2026-12-22 (Advisor.app: a settings window with a Start button)
+
+**Added:** `gui/`, Advisor.app, a small Cocoa app for Tiger. One window holds the AI choice
+(Claude / Gemini / OpenAI-compatible) and the keys / server URL. It saves them to
+`~/.claude-agent-env` (written 0600; lines it doesn't manage are kept as they are), and Start
+opens Terminal and runs `~/bin/advisor` by its full path, so it keeps working even if `~/bin`
+falls out of PATH. That's exactly how `advisor` stopped launching on the iBook this time:
+`.bash_profile` had been rewritten and lost the line. If Terminal wasn't running, it uses the
+window Terminal opens at launch instead of opening a second one, and `exit` drops you back to
+a normal shell.
+
+No Xcode.app needed: the window is built in code, and `gui/build.sh` compiles it with the
+Developer Tools gcc and the 10.4u SDK. The icon lives in `gui/icon/`. `make_icns.py` writes
+the old it32/il32/is32 + mask format, because the .icns modern macOS makes is PNG-only and
+Tiger can't show it. Not in the release zip yet.
+
 ### 2026-12-22 (the model says which model it is)
 
 **Fixed:** Asked "which AI is this?", Gemini answered that it was Claude. The system prompt
@@ -635,6 +651,22 @@ and full-width characters so Japanese input edits correctly too.
 このファイルは技術的な変更履歴であると同時に、実際に手元のマシンで動かして
 何かおかしいと気づいて教えてくれた方への感謝を書いておく場所でもあります。
 使ってくれて、気づいてくれて、ありがとうございます。
+
+### 2026-12-22(Advisor.app: 設定画面とStartボタン)
+
+**追加:** `gui/` に、Tiger用の小さなCocoaアプリ Advisor.app を追加しました。使うAI
+(Claude / Gemini / OpenAI互換)とAPIキー・サーバーURLを1つのウインドウで設定でき、
+`~/.claude-agent-env` に保存します(権限は0600、アプリが扱わない行はそのまま残します)。
+Startを押すとTerminalを開いて `~/bin/advisor` をフルパスで起動するので、`~/bin` が
+PATHから外れても動きます。今回iBookで `advisor` が起動しなくなったのはまさにこれで、
+`.bash_profile` が書き直されてPATHの行が消えていました。Terminalが起動していなかった
+場合は、起動時に開くウインドウをそのまま使うので2枚開くことはなく、`exit` すると
+普通のシェルに戻ります。
+
+Xcode.appは不要です。画面はコードで組み立てていて、`gui/build.sh` がDeveloper Toolsの
+gccと10.4u SDKでビルドします。アイコンは `gui/icon/` にあります。今のmacOSが作る
+.icnsはPNG形式だけでTigerでは表示できないため、`make_icns.py` で昔の形式
+(it32/il32/is32 + マスク)を書き出しています。配布用zipにはまだ入っていません。
 
 ### 2026-12-22(AIが自分のモデル名を正しく名乗るように)
 

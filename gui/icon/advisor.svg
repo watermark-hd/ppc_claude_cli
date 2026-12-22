@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+ <linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f6f8"/><stop offset="1" stop-color="#9da5ad"/></linearGradient>
+ <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0e4ab"/><stop offset="1" stop-color="#d6c47a"/></linearGradient>
+ <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <linearGradient id="aqua" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc8ff"/><stop offset="1" stop-color="#1361d0"/></linearGradient>
+ <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-opacity=".45"/></filter>
+</defs>
+<g filter="url(#sh)">
+  <rect x="48" y="78" width="404" height="324" rx="30" fill="url(#alu)" stroke="#7d858d" stroke-width="3"/>
+  <rect x="74" y="104" width="352" height="268" rx="12" fill="url(#paper)" stroke="#8d7f45" stroke-width="2"/>
+  <text x="96" y="170" font-family="Menlo, Monaco, monospace" font-weight="bold" font-size="56" fill="#1d2b55">&gt;_</text>
+  <g fill="#1d2b55" opacity=".75"><rect x="98" y="200" width="210" height="14" rx="4"/><rect x="98" y="230" width="260" height="14" rx="4"/><rect x="98" y="260" width="170" height="14" rx="4"/><rect x="98" y="290" width="230" height="14" rx="4"/></g>
+  <path d="M74 116 a12 12 0 0 1 12 -12 h328 a12 12 0 0 1 12 12 v90 q-176 40 -352 0 z" fill="url(#gloss)"/>
+</g>
+<g filter="url(#sh)" transform="translate(470 420) scale(1.25) translate(-470 -420)">
+  <path d="M330 300 h104 a40 40 0 0 1 40 40 v34 a40 40 0 0 1 -40 40 h-48 l-30 30 l2 -30 h-28 a40 40 0 0 1 -40 -40 v-34 a40 40 0 0 1 40 -40 z" fill="url(#aqua)" stroke="#0b4aa6" stroke-width="3"/>
+  <circle cx="345" cy="357" r="11" fill="#fff"/><circle cx="382" cy="357" r="11" fill="#fff"/><circle cx="419" cy="357" r="11" fill="#fff"/>
+  <path d="M300 340 a40 40 0 0 1 40 -38 h94 a38 38 0 0 1 38 34 q-86 22 -172 4 z" fill="#fff" opacity=".35"/>
+</g>
+</svg>
