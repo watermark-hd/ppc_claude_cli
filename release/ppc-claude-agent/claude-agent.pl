@@ -949,18 +949,119 @@ sub read_secret_or_cancel {
         return 1;  # 不正なバイト列は1バイトずつ進める
     }
 
+    # Unicodeの「East Asian Ambiguous(曖昧幅)」文字の範囲(開始,終了の組、
+    # 昇順)。× ÷ ± ° … → ① ○ ※ α π √ ∞ や罫線など、端末によって半角でも
+    # 全角でも表示されうる文字。日本語環境のTerminal.app(Tigerの「日本語/
+    # 中国語などにワイドグリフを使用」設定など)はこれらを全角幅で描く。
+    # 以前はこれらを常に半角(幅1)と決め打ちしていたため、質問に「×」や
+    # 「π」が混ざると、こちらの「今何行目か」の計算と実際の画面がずれ、
+    # 打ちかけの行が消されずに残って重なり、Enter後に回答の上へ質問の
+    # 断片や余分な空行として残る不具合になっていた(スクロールバックにも
+    # 焼き付くので、スクロールバーが急に短くなる)。
+    my @AMBIGUOUS_RANGES = (
+        0x00A1,0x00A1, 0x00A4,0x00A4, 0x00A7,0x00A8, 0x00AA,0x00AA, 0x00AE,0x00AE,
+        0x00B0,0x00B4, 0x00B6,0x00BA, 0x00BC,0x00BF, 0x00C6,0x00C6, 0x00D0,0x00D0,
+        0x00D7,0x00D8, 0x00DE,0x00E1, 0x00E6,0x00E6, 0x00E8,0x00EA, 0x00EC,0x00ED,
+        0x00F0,0x00F0, 0x00F2,0x00F3, 0x00F7,0x00FA, 0x00FC,0x00FC, 0x00FE,0x00FE,
+        0x0101,0x0101, 0x0111,0x0111, 0x0113,0x0113, 0x011B,0x011B, 0x0126,0x0127,
+        0x012B,0x012B, 0x0131,0x0133, 0x0138,0x0138, 0x013F,0x0142, 0x0144,0x0144,
+        0x0148,0x014B, 0x014D,0x014D, 0x0152,0x0153, 0x0166,0x0167, 0x016B,0x016B,
+        0x01CE,0x01CE, 0x01D0,0x01D0, 0x01D2,0x01D2, 0x01D4,0x01D4, 0x01D6,0x01D6,
+        0x01D8,0x01D8, 0x01DA,0x01DA, 0x01DC,0x01DC, 0x0251,0x0251, 0x0261,0x0261,
+        0x02C4,0x02C4, 0x02C7,0x02C7, 0x02C9,0x02CB, 0x02CD,0x02CD, 0x02D0,0x02D0,
+        0x02D8,0x02DB, 0x02DD,0x02DD, 0x02DF,0x02DF, 0x0391,0x03A1, 0x03A3,0x03A9,
+        0x03B1,0x03C1, 0x03C3,0x03C9, 0x0401,0x0401, 0x0410,0x044F, 0x0451,0x0451,
+        0x2010,0x2010, 0x2013,0x2016, 0x2018,0x2019, 0x201C,0x201D, 0x2020,0x2022,
+        0x2024,0x2027, 0x2030,0x2030, 0x2032,0x2033, 0x2035,0x2035, 0x203B,0x203B,
+        0x203E,0x203E, 0x2074,0x2074, 0x207F,0x207F, 0x2081,0x2084, 0x20AC,0x20AC,
+        0x2103,0x2103, 0x2105,0x2105, 0x2109,0x2109, 0x2113,0x2113, 0x2116,0x2116,
+        0x2121,0x2122, 0x2126,0x2126, 0x212B,0x212B, 0x2153,0x2154, 0x215B,0x215E,
+        0x2160,0x216B, 0x2170,0x2179, 0x2189,0x2189, 0x2190,0x2199, 0x21B8,0x21B9,
+        0x21D2,0x21D2, 0x21D4,0x21D4, 0x21E7,0x21E7, 0x2200,0x2200, 0x2202,0x2203,
+        0x2207,0x2208, 0x220B,0x220B, 0x220F,0x220F, 0x2211,0x2211, 0x2215,0x2215,
+        0x221A,0x221A, 0x221D,0x2220, 0x2223,0x2223, 0x2225,0x2225, 0x2227,0x222C,
+        0x222E,0x222E, 0x2234,0x2237, 0x223C,0x223D, 0x2248,0x2248, 0x224C,0x224C,
+        0x2252,0x2252, 0x2260,0x2261, 0x2264,0x2267, 0x226A,0x226B, 0x226E,0x226F,
+        0x2282,0x2283, 0x2286,0x2287, 0x2295,0x2295, 0x2299,0x2299, 0x22A5,0x22A5,
+        0x22BF,0x22BF, 0x2312,0x2312, 0x2460,0x24E9, 0x24EB,0x254B, 0x2550,0x2573,
+        0x2580,0x258F, 0x2592,0x2595, 0x25A0,0x25A1, 0x25A3,0x25A9, 0x25B2,0x25B3,
+        0x25B6,0x25B7, 0x25BC,0x25BD, 0x25C0,0x25C1, 0x25C6,0x25C8, 0x25CB,0x25CB,
+        0x25CE,0x25D1, 0x25E2,0x25E5, 0x25EF,0x25EF, 0x2605,0x2606, 0x2609,0x2609,
+        0x260E,0x260F, 0x261C,0x261C, 0x261E,0x261E, 0x2640,0x2640, 0x2642,0x2642,
+        0x2660,0x2661, 0x2663,0x2665, 0x2667,0x266A, 0x266C,0x266D, 0x266F,0x266F,
+        0x269E,0x269F, 0x26BF,0x26BF, 0x26C6,0x26CD, 0x26CF,0x26D3, 0x26D5,0x26E1,
+        0x26E3,0x26E3, 0x26E8,0x26E9, 0x26EB,0x26F1, 0x26F4,0x26F4, 0x26F6,0x26F9,
+        0x26FB,0x26FC, 0x26FE,0x26FF, 0x273D,0x273D, 0x2776,0x277F, 0x2B56,0x2B59,
+        0xFFFD,0xFFFD,
+    );
+
+    # 曖昧幅文字を全角(2)で扱うかどうかを、文字の系統ごとに持つ。端末に
+    # よっては「ラテン文字系(×など)は半角、記号類(→など)は全角」のように
+    # 混在することがあるため、系統ごとに実際の端末で実測する
+    # (_measure_ambiguous_width参照)。実測前・実測失敗時は従来通り半角。
+    # 環境変数 CLAUDE_AMBIGUOUS_WIDE=1/0 で全系統を強制指定もできる。
+    my %AMB_WIDE = (latin => 0, greek => 0, symbol => 0);
+    my $amb_measured = 0;
+    if (defined $ENV{CLAUDE_AMBIGUOUS_WIDE} && $ENV{CLAUDE_AMBIGUOUS_WIDE} ne '') {
+        my $v = $ENV{CLAUDE_AMBIGUOUS_WIDE} ? 1 : 0;
+        $AMB_WIDE{$_} = $v for keys %AMB_WIDE;
+        $amb_measured = 1;   # 指定があれば実測しない
+    }
+
+    sub _amb_group {
+        my ($cp) = @_;
+        return $cp < 0x0370 ? 'latin' : $cp < 0x0500 ? 'greek' : 'symbol';
+    }
+
+    sub _is_ambiguous {
+        my ($cp) = @_;
+        return 0 if $cp < 0xA1;
+        # 範囲表を二分探索
+        my ($lo, $hi) = (0, @AMBIGUOUS_RANGES / 2 - 1);
+        while ($lo <= $hi) {
+            my $mid = int(($lo + $hi) / 2);
+            if    ($cp < $AMBIGUOUS_RANGES[$mid * 2])     { $hi = $mid - 1; }
+            elsif ($cp > $AMBIGUOUS_RANGES[$mid * 2 + 1]) { $lo = $mid + 1; }
+            else  { return 1; }
+        }
+        return 0;
+    }
+
     # デコード済みの1文字を受け取り、ターミナル上での表示幅(半角=1/全角=2)を返す
     sub _char_width {
         my ($ch) = @_;
         my $cp = ord($ch);
-        return (
+        return 2 if (
             ($cp >= 0x1100 && $cp <= 0x115F) ||
             ($cp >= 0x2E80 && $cp <= 0xA4CF) ||
             ($cp >= 0xAC00 && $cp <= 0xD7A3) ||
             ($cp >= 0xF900 && $cp <= 0xFAFF) ||
             ($cp >= 0xFF00 && $cp <= 0xFF60) ||
             ($cp >= 0xFFE0 && $cp <= 0xFFE6)
-        ) ? 2 : 1;
+        );
+        return 2 if _is_ambiguous($cp) && $AMB_WIDE{_amb_group($cp)};
+        return 1;
+    }
+
+    # 曖昧幅文字が、この端末で実際に何マスで描かれるかを実測する(最初の
+    # プロンプトで1回だけ)。今いる行の先頭で見本の1文字を表示し、CPRで
+    # カーソルの列を問い合わせ、表示幅=列-1として判定、すぐ行を消す。
+    # 1文字だけなので折り返しもスクロールも起きない。raw mode中に呼ぶこと。
+    sub _measure_ambiguous_width {
+        my ($pending_ref) = @_;
+        return if $amb_measured;
+        $amb_measured = 1;
+        my %sample = (latin => "\x{00D7}", greek => "\x{03B1}", symbol => "\x{2192}");  # × α →
+        for my $g (sort keys %sample) {
+            print "\r\x1b[K", $sample{$g};
+            my ($row, $col) = _query_cursor_pos($pending_ref);
+            if (defined $col) {
+                $AMB_WIDE{$g} = ($col - 1 >= 2) ? 1 : 0;
+            }
+            _debug_log(sprintf("[amb] %s sample: col=%s -> wide=%d\n",
+                $g, defined $col ? $col : 'undef', $AMB_WIDE{$g}));
+        }
+        print "\r\x1b[K";
     }
 
     # デコード済みのPerl文字列を受け取り、ターミナル上での表示幅
@@ -1193,7 +1294,8 @@ sub read_secret_or_cancel {
             $used += $w;
         }
         my $col = ($used == $cols) ? $cols - 1 : $used;
-        return ($row, $col);
+        # 3つ目の値は「その行で使用済みのセル数」そのもの(行末の空き判定用)
+        return ($row, $col, $used);
     }
 
     # プロンプトを表示しつつ1行を対話的に読み込む。矢印キー・Backspace・
@@ -1217,6 +1319,10 @@ sub read_secret_or_cancel {
         # 合わせが実は本物のキー入力だった場合に使う。read_line_interactive
         # の間ずっと使うので、CPR問い合わせより前にここで定義しておく。
         my @pending;
+
+        # 曖昧幅文字(× → π など)の実際の表示幅を、最初のプロンプトで1回だけ
+        # 実測する(_measure_ambiguous_width参照)。下の位置実測より前に行う。
+        _measure_ambiguous_width(\@pending);
 
         # 画面の下の方で入力を続けると、再描画そのものが端末を下にスクロール
         # させてしまい、その時々の「打ちかけの状態」が二度と消せないスクロール
@@ -1263,7 +1369,38 @@ sub read_secret_or_cancel {
         # 初期状態(buf空)ではカーソルは末尾、つまりredraw_promptの最終行にいる。
         my $cursor_display_row = (_walk_position($redraw_prompt, $term_cols))[0];
 
+        # 行末の「残り1マス以下」対策。実機(iBook G4、Tiger の Terminal.app)
+        # で、カーソルが行末の残り1マスにいる状態でことえりの変換を始めると、
+        # 全角の変換中文字がそこに収まらず、Terminal.app がそれを過去ログの
+        # 最上部(ログインより上)に描き、大量の空行まで作ってしまう不具合が
+        # ログで確認された(89桁のウインドウ+40桁のプロンプトで、全角だけを
+        # 打つと必ず残り1マスになる)。そこで、カーソルが入力の末尾にあり、
+        # その行の残りが1マス以下になったら、カーソルを先に次の行の先頭へ
+        # 移しておく。全角文字はどのみち次の行に送られるので表示は変わらず、
+        # 半角文字が来た時だけ右端の1マスに戻してから書く(下の追記処理)。
+        # $pushed が真の間、カーソルは「ブロックの次の空行の先頭」にいる。
+        my $pushed = 0;
+        my $settle_cursor = sub {
+            my ($text_full) = @_;
+            my ($r, $c, $used) = _walk_position($text_full, $term_cols);
+            return unless $used >= $term_cols - 1;
+            print "\r\n";
+            $pushed = 1;
+            $cursor_display_row = $r + 1;
+            $rows_used = $r + 2;
+            # 最下段で改行した場合は端末がスクロールしたので、基準行も上へ
+            if (defined $start_row && $start_row + $r + 1 > $term_rows) {
+                $start_row = $term_rows - ($r + 1);
+                $start_row = 1 if $start_row < 1;
+            }
+            _debug_log(sprintf("[settle] pushed cursor to next row (used=%d), start_row=%s\n",
+                $used, defined $start_row ? $start_row : 'undef'));
+        };
+
         my $redraw = sub {
+            # 再描画は「前回カーソルがいた行」からブロック先頭まで戻るので、
+            # 次の行へ移していた場合もその行数込みで正しく戻れる。
+            $pushed = 0;
             # $bufは生バイトのUTF-8。STDOUTには:encoding(UTF-8)層が付いているので
             # 一度Perl文字列にデコードしてから渡さないと二重エンコードで文字化けする。
             my $text   = decode('UTF-8', $buf, FB_DEFAULT);
@@ -1288,8 +1425,12 @@ sub read_secret_or_cancel {
             # 予約すると、短い返事がほとんどの通常利用でも無駄な空白行が
             # スクロールバックに残ってしまうため)。$start_row(このプロンプトが
             # 始まった絶対行、CPRで取得済み)が分かっている時だけ判定できる。
-            if (defined $start_row && $start_row + $end_row >= $term_rows) {
-                my $overflow = $start_row + $end_row - $term_rows + 1;
+            # $start_rowは1始まりの絶対行なので、ブロックの最終行は
+            # $start_row + $end_row。これが最下段($term_rows)ちょうどなら
+            # まだ収まっている(以前は >= で判定していたため、プロンプトが
+            # 最下行から始まると最初のキーで不要な改行を送っていた)。
+            if (defined $start_row && $start_row + $end_row > $term_rows) {
+                my $overflow = $start_row + $end_row - $term_rows;
                 _debug_log(sprintf("[redraw] lazy headroom: send %d newline(s), start_row was %d\n",
                     $overflow, $start_row));
                 print "\n" x $overflow, "\r";
@@ -1381,6 +1522,7 @@ sub read_secret_or_cancel {
                 $cursor_display_row = $cur_row;
             } else {
                 $cursor_display_row = $end_row;
+                $settle_cursor->($full_text);
             }
         };
 
@@ -1444,12 +1586,19 @@ sub read_secret_or_cancel {
                     next RAW_LOOP;
                 }
                 _debug_log(sprintf("-> ENTER, buf hex=%s\n", unpack('H*', $buf)));
-                print "\r\n";
+                # 矢印でカーソルを行の途中(複数行のうち上の方の行)に戻した
+                # まま送信すると、そこから改行して回答が入力の残りの行に
+                # 重なってしまう。まず入力ブロックの最終行まで下ろす。
+                if ($cursor_display_row < $rows_used - 1) {
+                    print "\x1b[" . ($rows_used - 1 - $cursor_display_row) . "B";
+                }
+                # 次の行へ移し済みなら、既に入力の下の空行にいるので改行は不要
+                print $pushed ? "\r" : "\r\n";
                 $result = $buf;
                 last RAW_LOOP;
             }
             elsif ($b == 3) {                  # Ctrl-C: 行をキャンセルして空行扱い
-                print "\r\n";
+                print $pushed ? "\r" : "\r\n";
                 $result = '';
                 last RAW_LOOP;
             }
@@ -1570,20 +1719,43 @@ sub read_secret_or_cancel {
                 # PowerBook G4で報告された)。折り返し・挿入・矢印・履歴・
                 # Backspace など、位置がずれる操作の時だけ従来通り $redraw
                 # する。
+                #
+                # 行末への追記なら、折り返しや画面下端でのスクロールが起きる
+                # 場合でも全再描画はしない(`cat`と同じく、端末自身の自動
+                # 折り返し・スクロールに任せる)。実機(iBook G4のTerminal.app)
+                # で、ことえりの確定文字が連続で届いている最中に折り返し用の
+                # 全再描画(CR+画面消去+再出力)を挟むと、Terminal.appが変換
+                # 中の文字の断片を過去ログのはるか上に書き残し、大きな空白が
+                # できる不具合が確認された(`cat`では起きない)。追記だけなら
+                # 端末が下端でスクロールしても、上に押し出されるのは確定済みの
+                # 内容なので過去ログは汚れない。
                 my $fast = 0;
                 if ($pos == length($buf)) {
                     my $new_full = $redraw_prompt . decode('UTF-8', $buf, FB_DEFAULT);
                     my ($nr, $nc) = _walk_position($new_full, $term_cols);
-                    if ($nr == $rows_used - 1                    # 行数が増えない
-                        && $nc <= $term_cols - 2                 # 折り返し待ちにならない
-                        && !(defined $start_row
-                             && $start_row + $nr >= $term_rows)) # 画面末尾よけ不要
-                    {
-                        print decode('UTF-8', $char, FB_DEFAULT);
-                        $cursor_display_row = $nr;
-                        _debug_log(sprintf("[fast] append 1 char, pos=%d nc=%d\n", $pos, $nc));
-                        $fast = 1;
+                    my $dchar = decode('UTF-8', $char, FB_DEFAULT);
+                    if ($pushed) {
+                        # カーソルを次の行へ移してあった。全角ならそのまま
+                        # (端末の折り返しと同じ位置)。半角は右端の1マスに入る
+                        # はずなので、元の行の右端へ戻してから書く。
+                        if (_char_width($dchar) == 1) {
+                            print "\x1b[A\x1b[" . $term_cols . "G";
+                        }
+                        $pushed = 0;
                     }
+                    print $dchar;
+                    # ブロック末尾が画面の最下段を超えた分だけ端末がスクロール
+                    # したので、ブロック先頭の絶対行もその分だけ上にずれる。
+                    if (defined $start_row && $start_row + $nr > $term_rows) {
+                        $start_row = $term_rows - $nr;
+                        $start_row = 1 if $start_row < 1;
+                    }
+                    $cursor_display_row = $nr;
+                    $rows_used = $nr + 1;
+                    _debug_log(sprintf("[fast] append 1 char, pos=%d nr=%d nc=%d start_row=%s\n",
+                        $pos, $nr, $nc, defined $start_row ? $start_row : 'undef'));
+                    $settle_cursor->($new_full);
+                    $fast = 1;
                 }
                 $redraw->() unless $fast;
             }

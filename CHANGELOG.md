@@ -9,6 +9,30 @@ This file is not just a technical log — it's also where I want to say thanks t
 whoever actually ran this thing on real hardware and noticed something was off.
 If that's you, thank you.
 
+### 2026-12-22 (line editor: ambiguous-width characters, end-of-line IME glitches)
+
+**Fixed:** Characters Unicode calls "ambiguous width" (× ÷ ± → ○ ※ α π √ ∞, box drawing
+and so on) were always counted as one cell, but Tiger's Terminal.app in a Japanese setup draws
+them two cells wide. A question with a "×" or "π" in it threw off the editor's idea of which
+row it was on, so a half-typed line wasn't erased and bits of it were left above the answer
+and in the scrollback. The agent now checks how wide this terminal really draws one sample from
+each family (× for Latin, α for Greek, → for symbols) at the first prompt, with a
+cursor-position query, and uses that. `CLAUDE_AMBIGUOUS_WIDE=1` or `0` forces it either way.
+
+**Fixed:** On the iBook, starting a Kotoeri conversion with only one cell left at the end of a
+row made Terminal.app draw the in-progress text at the very top of the scrollback, plus a pile
+of blank lines. When the cursor reaches that last cell the editor now moves to the start of the
+next row first (a full-width character would wrap there anyway); a half-width character still
+goes back into the last cell.
+
+**Fixed:** Typing at the end of the line no longer triggers a full redraw when it wraps or
+scrolls at the bottom of the window. It just prints the character and lets the terminal wrap,
+like `cat` does. Redrawing in the middle of a burst of committed Kotoeri characters was leaving
+fragments far up in the scrollback. Also: pressing Enter after moving the cursor back to an
+earlier row of a multi-line input now moves down to the last row first, so the reply no longer
+lands on top of the rest of the input, and a prompt that starts on the bottom row no longer
+sends a stray newline on the first key.
+
 ### 2026-09-11 (bilingual UI)
 
 **Changed:** About 70% of downloads turn out to be from outside Japan, but the running
@@ -602,6 +626,28 @@ and full-width characters so Japanese input edits correctly too.
 このファイルは技術的な変更履歴であると同時に、実際に手元のマシンで動かして
 何かおかしいと気づいて教えてくれた方への感謝を書いておく場所でもあります。
 使ってくれて、気づいてくれて、ありがとうございます。
+
+### 2026-12-22(入力欄: 曖昧幅の文字、行末でのことえりの表示崩れ)
+
+**修正:** Unicodeで「曖昧幅」とされる文字(× ÷ ± → ○ ※ α π √ ∞ や罫線など)を
+常に半角1マスとして数えていましたが、日本語環境のTigerのTerminal.appはこれらを全角2マスで
+描きます。そのため質問に「×」や「π」が混ざると今何行目かの計算がずれ、打ちかけの行が
+消されずに回答の上や過去ログに残っていました。最初のプロンプトで、系統ごとの見本1文字
+(ラテン文字系の×、ギリシャ文字のα、記号の→)を実際に表示してカーソル位置を問い合わせ、
+この端末での幅を実測して使うようにしました。`CLAUDE_AMBIGUOUS_WIDE=1` / `0` で強制指定も
+できます。
+
+**修正:** iBookで、行末の残りが1マスのところでことえりの変換を始めると、Terminal.appが
+変換中の文字を過去ログの一番上に描き、大量の空行まで作っていました。カーソルが行末の
+最後の1マスに来たら、先に次の行の先頭へ移すようにしました(全角文字はどのみちそこへ
+折り返されます)。半角文字が来たときだけ、最後の1マスに戻して書きます。
+
+**修正:** 行末に文字を足していくときは、折り返しや画面下端でのスクロールが起きても全体を
+再描画せず、`cat`と同じように1文字出力して端末自身の折り返しに任せるようにしました。
+ことえりの確定文字が続けて届いている最中に再描画を挟むと、断片が過去ログのはるか上に
+残っていたためです。ほかに、複数行の入力で矢印キーで上の行に戻ったままEnterを押すと
+回答が入力の残りの行に重なっていた問題と、プロンプトが最下行から始まると最初のキーで
+余計な改行が入っていた問題も直しました。
 
 ### 2026-09-11(UIを日英併記に)
 
